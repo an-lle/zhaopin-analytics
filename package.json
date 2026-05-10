@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "echarts-wordcloud": "^2.1.0",
+    "vue-router": "^4.6.4"
+  }
+}

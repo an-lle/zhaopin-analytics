@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>架构图</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #789688;
+    font-family: "PingFang SC","Microsoft YaHei",sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+  .card {
+    background: #fbfdfb;
+    border-radius: 12px;
+    padding: 30px 32px 24px;
+    max-width: 1280px;
+    width: 100%;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+  }
+  h1 {
+    text-align: center;
+    color: #3d6a50;
+    font-size: 22px;
+    letter-spacing: 2px;
+    margin-bottom: 4px;
+  }
+  .sub {
+    text-align: center;
+    color: #6d8a7b;
+    font-size: 12px;
+    margin-bottom: 20px;
+  }
+  .mermaid { display: flex; justify-content: center; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>招聘数据可视化系统 — 总体架构</h1>
+  <p class="sub">Vue 3  +  Vite  +  ECharts  +  Flask  +  SQLite  +  智谱 GLM-4V</p>
+  <div class="mermaid">
+graph LR
+    subgraph FE["前端 Vue 3"]
+        direction TB
+        A1["<b>App.vue</b><br/>路由 · 导航 · 背景上传"]
+        A2["<b>Dashboard</b><br/>数据大屏 · 7 张图表<br/>省份筛选 · 下钻弹窗<br/>30s 自动刷新"]
+        A3["<b>Search</b><br/>岗位搜索<br/>关键词 / 学历<br/>经验 / 薪资"]
+        A4["<b>Chat</b><br/>AI 对话<br/>Markdown 渲染<br/>图表截图分析"]
+    end
+
+    subgraph BE["后端 Flask"]
+        direction TB
+        B1["<b>数据接口</b><br/>core-metrics / edu-stats / salary-stats<br/>map-stats / top-companies / wordcloud<br/>job-category-stats / exp-stats"]
+        B2["<b>交互接口</b><br/>drill-down 下钻<br/>search-jobs 搜索<br/>province-list 省份"]
+        B3["<b>AI 接口</b><br/>llm-chat/stream SSE<br/>llm-chat/restore<br/>llm-chat/clear"]
+        B4["<b>资源接口</b><br/>upload-bg 背景上传"]
+    end
+
+    subgraph DATA["数据层"]
+        direction TB
+        C1[("<b>SQLite</b><br/>recruitment_data")]
+        C2["<b>省份映射</b><br/>34省 → 200+城市"]
+        C3[("<b>内存 Session</b><br/>AI 对话历史")]
+        C4["<b>本地存储</b><br/>/public/bg/"]
+    end
+
+    subgraph EXT["外部服务"]
+        direction TB
+        D1["<b>智谱 GLM-4V</b><br/>大模型 API<br/>文本 + 图片理解"]
+        D2["<b>unpkg CDN</b><br/>china.json<br/>中国地图 GeoJSON"]
+    end
+
+    A2 -->|"8 个数据接口"| B1
+    A2 -->|"省份筛选"| B2
+    A3 -->|"搜索 / 省份"| B2
+    A4 -->|"SSE 流式对话"| B3
+    A1 -->|"上传背景图"| B4
+
+    B1 -->|"SQL 查询"| C1
+    B2 -->|"SQL 查询 + 映射"| C1
+    B2 -->|"读取"| C2
+    B3 -->|"读写"| C3
+    B4 -->|"写入"| C4
+
+    B3 -->|"HTTPS 调用"| D1
+    A2 -->|"geojson"| D2
+
+    classDef fe fill:#e8f5e9,stroke:#4caf50,color:#2d4a2e
+    classDef be fill:#e3f2fd,stroke:#5b9bd5,color:#1a3350
+    classDef data fill:#fff3e0,stroke:#e6a23c,color:#4a3018
+    classDef ext fill:#f3e5f5,stroke:#9c27b0,color:#3a1850
+
+    class A1,A2,A3,A4 fe
+    class B1,B2,B3,B4 be
+    class C1,C2,C3,C4 data
+    class D1,D2 ext
+  </div>
+</div>
+
+<script>
+  mermaid.initialize({
+    theme: 'base',
+    themeVariables: {
+      fontFamily: '"PingFang SC","Microsoft YaHei",sans-serif',
+      fontSize: '13px'
+    },
+    flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis', nodeSpacing: 20, rankSpacing: 40 }
+  });
+</script>
+</body>
+</html>

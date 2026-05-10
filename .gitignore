@@ -1,0 +1,14 @@
+.env
+*.log
+__pycache__/
+.idea/
+node_modules/
+.claude/
+*.db
+server.crt
+server.key
+*.png
+*.ipynb
+vc.code-workspace
+.venv/
+chromedriver-win64/
