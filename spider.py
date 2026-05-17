@@ -10,6 +10,7 @@ import pymysql
 import time
 import random
 import sys
+from config import DB_CONFIG
 
 # --- 智联招聘城市代码对照表 ---
 CITY_CODES = {
@@ -66,17 +67,6 @@ def select_city():
             print(f"已选择: {name}\n")
             return code
         print("输入无效，请输入列表中的编号。")
-
-
-# --- 数据库配置 ---
-DB_CONFIG = {
-    'host': 'localhost',
-    'port': 3306,
-    'user': 'root',
-    'password': 'anhang123..',  # 你的数据库密码
-    'database': 'zhaopin',  # 你的数据库名
-    'charset': 'utf8mb4'
-}
 
 
 def init_browser():

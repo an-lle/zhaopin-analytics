@@ -10,6 +10,7 @@ import os
 import time
 from zhipuai import ZhipuAI
 from dotenv import load_dotenv
+from config import CORS_ORIGINS, DB_CONFIG, FLASK_DEBUG, FLASK_HOST, FLASK_PORT
 
 load_dotenv()
 client = ZhipuAI(api_key=os.getenv('ZHIPUAI_API_KEY'))
@@ -106,8 +107,8 @@ def execute_sql_tool(sql_query):
 
 # 初始化 Flask 应用
 app = Flask(__name__)
-# 允许跨域请求
-CORS(app)
+# 仅允许配置中的前端来源访问 API
+CORS(app, resources={r"/api/*": {"origins": CORS_ORIGINS}})
 
 
 # --- ECharts 配置生成器 ---
@@ -256,16 +257,8 @@ def generate_sse(session_messages):
 
     yield f"data: {json.dumps({'type': 'done'})}\n\n"
 
-# --- 数据库配置 ---
-DB_CONFIG = {
-    'host': 'localhost',
-    'port': 3306,
-    'user': 'root',
-    'password': os.getenv('DB_PASSWORD'),
-    'database': 'zhaopin',
-    'charset': 'utf8mb4',
-    'cursorclass': pymysql.cursors.DictCursor
-}
+# API 查询默认使用 DictCursor
+DB_CONFIG = {**DB_CONFIG, 'cursorclass': pymysql.cursors.DictCursor}
 
 # 省份 → 下属城市映射表（数据库存储城市名，全省筛选时需展开）
 PROVINCE_TO_CITIES = {
@@ -308,13 +301,33 @@ PROVINCE_TO_CITIES = {
 def get_province_where_clause():
     """根据请求参数中的 province 构建 WHERE 条件（匹配该省下所有城市）"""
     province = request.args.get('province', '').strip()
-    if not province:
-        return None
-    cities = PROVINCE_TO_CITIES.get(province, [province])
+    cities = get_cities_for_location(province)
     if not cities:
         return None
     like_clauses = [f"requirements LIKE '%{c}%'" for c in cities]
     return '(' + ' OR '.join(like_clauses) + ')'
+
+
+ALL_CITIES = {city for cities in PROVINCE_TO_CITIES.values() for city in cities}
+
+
+def get_cities_for_location(location):
+    """Return trusted city names for a province or city filter."""
+    if not location:
+        return []
+    if location in PROVINCE_TO_CITIES:
+        return PROVINCE_TO_CITIES[location]
+    if location in ALL_CITIES:
+        return [location]
+    return []
+
+
+def parse_positive_int(value, default):
+    try:
+        parsed = int(value)
+        return parsed if parsed > 0 else default
+    except (TypeError, ValueError):
+        return default
 
 @app.route('/api/province-list', methods=['GET'])
 def get_province_list():
@@ -974,6 +987,7 @@ def drill_down():
     try:
         db_conn = pymysql.connect(**DB_CONFIG)
         with db_conn.cursor() as cursor:
+            params = []
             if dim_type == 'edu':
                 if dim_value == '硕士及以上':
                     where = "requirements LIKE '%硕士%' OR requirements LIKE '%博士%'"
@@ -986,15 +1000,18 @@ def drill_down():
                 elif dim_value == '学历不限':
                     where = "requirements NOT LIKE '%大专%' AND requirements NOT LIKE '%本科%' AND requirements NOT LIKE '%硕士%' AND requirements NOT LIKE '%博士%' AND requirements NOT LIKE '%中专%' AND requirements NOT LIKE '%高中%'"
                 else:
-                    where = f"requirements LIKE '%{dim_value}%'"
+                    where = "requirements LIKE %s"
+                    params.append(f"%{dim_value}%")
             elif dim_type == 'province':
-                cities = PROVINCE_TO_CITIES.get(dim_value, [dim_value])
+                cities = get_cities_for_location(dim_value)
                 if not cities:
-                    cities = [dim_value]
-                like_clauses = [f"requirements LIKE '%{c}%'" for c in cities]
+                    return jsonify({"code": 400, "message": "无效的省份或城市筛选条件"})
+                like_clauses = ["requirements LIKE %s" for _ in cities]
                 where = '(' + ' OR '.join(like_clauses) + ')'
+                params.extend([f"%{city}%" for city in cities])
             elif dim_type == 'company':
-                where = f"company_name LIKE '%{dim_value}%'"
+                where = "company_name LIKE %s"
+                params.append(f"%{dim_value}%")
             else:
                 return jsonify({"code": 400, "message": "unknown type"})
 
@@ -1007,7 +1024,7 @@ def drill_down():
                     ORDER BY avg_salary DESC
                     LIMIT 30
                 """
-                cursor.execute(sql)
+                cursor.execute(sql, params)
                 rows = cursor.fetchall()
                 items = [{"name": r['job_title'], "company": r['company_name'], "avg_salary": round(r['avg_salary'] or 0)} for r in rows]
                 return jsonify({"code": 200, "data": items, "mode": "jobs"})
@@ -1020,7 +1037,7 @@ def drill_down():
                     ORDER BY count DESC
                     LIMIT 10
                 """
-            cursor.execute(sql)
+            cursor.execute(sql, params)
             rows = cursor.fetchall()
 
             items = [{"name": r['company_name'], "count": r['count'], "avg_salary": round(r['avg_s'] or 0)} for r in rows]
@@ -1043,22 +1060,37 @@ def search_jobs():
     edu = request.args.get('edu', '').strip()
     exp = request.args.get('exp', '').strip()
     salary_min = request.args.get('salary_min', '').strip()
-    page = int(request.args.get('page', 1))
+    page = parse_positive_int(request.args.get('page'), 1)
     page_size = 20
 
     conditions = ["1=1"]
+    params = []
     if keyword:
-        conditions.append(f"(job_title LIKE '%{keyword}%' OR company_name LIKE '%{keyword}%' OR requirements LIKE '%{keyword}%')")
+        keyword_like = f"%{keyword}%"
+        conditions.append("(job_title LIKE %s OR company_name LIKE %s OR requirements LIKE %s)")
+        params.extend([keyword_like, keyword_like, keyword_like])
     if province:
-        cities = PROVINCE_TO_CITIES.get(province, [province])
-        like_clauses = [f"requirements LIKE '%{c}%'" for c in cities]
+        cities = get_cities_for_location(province)
+        if not cities:
+            return jsonify({"code": 400, "message": "无效的省份或城市筛选条件"})
+        like_clauses = ["requirements LIKE %s" for _ in cities]
         conditions.append('(' + ' OR '.join(like_clauses) + ')')
+        params.extend([f"%{city}%" for city in cities])
     if edu:
-        conditions.append(f"requirements LIKE '%{edu}%'")
+        conditions.append("requirements LIKE %s")
+        params.append(f"%{edu}%")
     if exp:
-        conditions.append(f"requirements LIKE '%{exp}%'")
+        conditions.append("requirements LIKE %s")
+        params.append(f"%{exp}%")
     if salary_min:
-        conditions.append(f"avg_salary >= {salary_min}")
+        try:
+            salary_min_value = float(salary_min)
+            if salary_min_value < 0:
+                raise ValueError
+        except ValueError:
+            return jsonify({"code": 400, "message": "salary_min 必须是非负数字"})
+        conditions.append("avg_salary >= %s")
+        params.append(salary_min_value)
 
     where = ' AND '.join(conditions)
     offset = (page - 1) * page_size
@@ -1066,7 +1098,7 @@ def search_jobs():
     try:
         db_conn = pymysql.connect(**DB_CONFIG)
         with db_conn.cursor() as cursor:
-            cursor.execute(f"SELECT COUNT(*) as total FROM recruitment_data WHERE {where}")
+            cursor.execute(f"SELECT COUNT(*) as total FROM recruitment_data WHERE {where}", params)
             total = cursor.fetchone()['total']
 
             cursor.execute(f"""
@@ -1074,8 +1106,8 @@ def search_jobs():
                 FROM recruitment_data
                 WHERE {where}
                 ORDER BY avg_salary DESC
-                LIMIT {page_size} OFFSET {offset}
-            """)
+                LIMIT %s OFFSET %s
+            """, params + [page_size, offset])
             rows = cursor.fetchall()
 
         results = []
@@ -1126,5 +1158,4 @@ def upload_bg():
 # --- Flask 应用启动入口 ---
 # ==============================================================================
 if __name__ == '__main__':
-    # host='0.0.0.0' 允许局域网内其他设备访问，debug=True 方便开发时热更新
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host=FLASK_HOST, port=FLASK_PORT, debug=FLASK_DEBUG)

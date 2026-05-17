@@ -90,13 +90,23 @@ python auto_pipeline.py   # APScheduler 定时执行 爬虫 → 清洗 流水线
 
 | 端点 | 说明 |
 |------|------|
-| `GET /api/stats` | 全局统计指标 |
-| `GET /api/jobs` | 岗位列表（分页+筛选） |
-| `GET /api/charts/salary` | 薪资分布 |
-| `GET /api/charts/city` | 城市岗位分布 |
-| `GET /api/charts/province` | 省份热度图 |
-| `GET /api/chat/stream` | AI 对话（SSE 流式） |
-| `GET /api/drill-down` | 数据下钻 |
+| `GET /api/core-metrics` | 核心指标（总职位、均薪、公司数） |
+| `GET /api/edu-stats` | 学历要求占比 |
+| `GET /api/salary-stats` | 各学历平均薪资对比 |
+| `GET /api/wordcloud-stats` | 职位关键词词云 |
+| `GET /api/company-scale-stats` | 公司规模分布 |
+| `GET /api/map-stats` | 全国地域分布热力图 |
+| `GET /api/job-category-stats` | 15 大行业分类统计 |
+| `GET /api/top-companies` | 招聘 Top 10 公司 |
+| `GET /api/exp-stats` | 经验要求分布 |
+| `GET /api/province-list` | 省份筛选列表 |
+| `GET /api/search-jobs` | 多条件岗位搜索（分页） |
+| `GET /api/drill-down` | 图表下钻（公司/岗位详情） |
+| `POST /api/llm-chat` | AI 对话（非流式，兼容旧版） |
+| `POST /api/llm-chat/stream` | AI 对话（SSE 流式 + 图表生成） |
+| `POST /api/llm-chat/clear` | 清空对话会话 |
+| `POST /api/llm-chat/restore` | 恢复对话历史 |
+| `POST /api/upload-bg` | 自定义背景图片上传 |
 
 ## License
 

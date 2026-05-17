@@ -12,3 +12,4 @@ server.key
 vc.code-workspace
 .venv/
 chromedriver-win64/
+chromedriver.exe

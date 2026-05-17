@@ -76,7 +76,6 @@ Vue 3 + Vue Router + ECharts 6 + Vite 8：
 ### 注意事项
 
 - ChromeDriver 放在项目根目录 `chromedriver.exe`，与 Chrome 版本匹配
-- `1.py` 是独立的 IMAPS 伪装蜜罐脚本，不属于本平台数据流
-- 数据库配置在 `app.py` / `clean.py` / `spider.py` 中各自硬编码（均连本地 `zhaopin` 库），修改时需三处同步
-- `requirements.txt` 缺少 `selenium`, `beautifulsoup4`, `pandas`, `apscheduler` — 跑爬虫/清洗/调度前需手动安装
+- 数据库配置集中在 `config.py`，`app.py` / `clean.py` / `spider.py` 统一 import，修改一处即可
+- `requirements.txt` 已包含全部依赖（selenium, beautifulsoup4, pandas, apscheduler 等），`pip install -r requirements.txt` 一步到位
 - 前端直接请求 `http://127.0.0.1:5000`，Vite 未配置代理，开发时需确保 Flask 后端已启动

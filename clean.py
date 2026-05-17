@@ -2,17 +2,9 @@ import pandas as pd
 import pymysql
 import re
 import numpy as np
+from config import DB_CONFIG
 
-# --- 数据库配置 ---
-DB_CONFIG = {
-    'host': 'localhost',
-    'port': 3306,
-    'user': 'root',
-    'password': 'anhang123..',  # 你的密码
-    'database': 'zhaopin',  # 你的数据库
-    'charset': 'utf8mb4',
-    'cursorclass': pymysql.cursors.DictCursor
-}
+DB_CONFIG = {**DB_CONFIG, 'cursorclass': pymysql.cursors.DictCursor}
 TABLE_NAME = 'recruitment_data'
 
 
